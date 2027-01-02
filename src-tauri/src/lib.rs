@@ -91,6 +91,13 @@ async fn render_video(window: tauri::Window, request: Request<'_>) -> Result<Res
 
 fn command(program: &str) -> Command {
     let mut cmd = Command::new(program);
+    #[cfg(target_os = "macos")]
+    {
+        // Finder launches can omit Homebrew. Keep the user's PATH first.
+        let mut path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
+        path.push(":/opt/homebrew/bin:/usr/local/bin");
+        cmd.env("PATH", path);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -212,6 +219,11 @@ fn mux(
         .args(["-c:v", "copy", "-c:a", audio_codec]);
     if audio_codec != "copy" {
         cmd.args(["-b:a", "192k"]);
+    }
+    #[cfg(target_os = "macos")]
+    if audio_codec == "aac" {
+        // FFmpeg 9.1's default AAC coder can stall on trims starting in silence.
+        cmd.args(["-aac_coder", "fast"]);
     }
     let mut child = cmd
         .args(["-movflags", "+faststart", "reel.mp4"])
